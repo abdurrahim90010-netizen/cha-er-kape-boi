@@ -96,7 +96,49 @@ async function loginUser(){
   await loadApp();
 }
 
+
 async function loadApp(){
+  const {data, error} = await db
+    .from("profiles")
+    .select("username, full_name, role, is_approved")
+    .eq("id", currentUser.id)
+    .maybeSingle();
+
+  if(error){
+    alert("প্রোফাইল পড়তে সমস্যা: " + error.message);
+    await db.auth.signOut();
+    return;
+  }
+
+  if(!data){
+    alert("এই অ্যাকাউন্টের প্রোফাইল পাওয়া যায়নি।");
+    await db.auth.signOut();
+    return;
+  }
+
+  if(data.is_approved !== true){
+    alert("অ্যাকাউন্ট এখনো অনুমোদিত নয়।");
+    await db.auth.signOut();
+    return;
+  }
+
+  profile = data;
+
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  document.getElementById("welcome").textContent =
+    "স্বাগতম, " + (profile.full_name || profile.username || "Admin");
+
+  if(profile.role === "admin"){
+    document.getElementById("adminPanel").classList.remove("hidden");
+    await loadMembers();
+  }
+
+  await loadBooks();
+  await loadRentals();
+}
+{
   const {data,error} = await db.from("profiles")
     .select("username,full_name,role,is_approved")
     .eq("id",currentUser.id).single();
