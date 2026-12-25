@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -7,16 +6,18 @@
 <title>চায়ের কাপে বই</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
+*{box-sizing:border-box}
 body{font-family:Arial,sans-serif;background:#f5f1e8;margin:0;color:#29251f}
-header{background:#563c2c;color:white;padding:20px;text-align:center}
-main{max-width:650px;margin:20px auto;padding:15px}
-.card{background:white;padding:18px;margin:12px 0;border-radius:12px;box-shadow:0 2px 8px #0001}
-input,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:7px;border:1px solid #ccc;font-size:16px}
-button{background:#65452e;color:white;border:0;font-weight:bold}
-button.secondary{background:#777}
-.hidden{display:none}
+header{background:#563c2c;color:white;padding:18px;text-align:center}
+main{max-width:680px;margin:18px auto;padding:12px}
+.card{background:white;padding:16px;margin:12px 0;border-radius:12px;box-shadow:0 2px 8px #0001}
+input,button{width:100%;padding:12px;margin:6px 0;border-radius:7px;border:1px solid #ccc;font-size:16px}
+button{background:#65452e;color:white;border:0;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6}
+.secondary{background:#777}
+.hidden{display:none!important}
 .book{border-bottom:1px solid #ddd;padding:10px 0}
-small{color:#666}
+.message{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -24,242 +25,367 @@ small{color:#666}
 <h2>☕ চায়ের কাপে বই 📚</h2>
 <p>বই, পাঠক ও ভাড়ার ব্যবস্থাপনা</p>
 </header>
-
 <main>
 <section id="login" class="card">
 <h3>লগইন</h3>
-<input id="username" placeholder="ইউজারনেম অথবা Admin Gmail">
-<input id="password" type="password" placeholder="পাসওয়ার্ড">
-<button onclick="loginUser()">লগইন করুন</button>
-<p id="message"></p>
+<input id="username" autocomplete="username" placeholder="ইউজারনেম অথবা Admin Gmail">
+<input id="password" type="password" autocomplete="current-password" placeholder="পাসওয়ার্ড">
+<button id="loginButton" type="button">লগইন করুন</button>
+<p id="message" class="message"></p>
 </section>
 
 <section id="dashboard" class="hidden">
 <div class="card">
 <h3 id="welcome"></h3>
-<button class="secondary" onclick="logoutUser()">লগআউট</button>
+<button id="logoutButton" class="secondary" type="button">লগআউট</button>
 </div>
 
 <div id="adminPanel" class="hidden">
 <div class="card">
 <h3>নতুন সদস্য তৈরি</h3>
 <input id="newName" placeholder="সদস্যের নাম">
-<input id="newUsername" placeholder="ইউজারনেম (ইংরেজি)">
-<input id="newPassword" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)">
-<button onclick="createMember()">সদস্য তৈরি করুন</button>
-<p id="memberMessage"></p>
+<input id="newUsername" autocomplete="off" placeholder="ইউজারনেম (ইংরেজি অক্ষর, সংখ্যা বা _)">
+<input id="newPassword" type="password" autocomplete="new-password" placeholder="পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)">
+<button id="createMemberButton" type="button">সদস্য তৈরি করুন</button>
+<p id="memberMessage" class="message"></p>
 </div>
-
 <div class="card">
 <h3>সদস্য অনুমোদন</h3>
-<div id="members"></div>
+<div id="members">লোড হচ্ছে…</div>
 </div>
-
 <div class="card">
 <h3>নতুন বই যোগ করুন</h3>
 <input id="bookTitle" placeholder="বইয়ের নাম">
 <input id="bookAuthor" placeholder="লেখকের নাম">
-<input id="bookCopies" type="number" placeholder="মোট কপি">
-<input id="bookFee" type="number" placeholder="ভাড়ার টাকা">
-<button onclick="addBook()">বই যোগ করুন</button>
-<p id="bookMessage"></p>
+<input id="bookCopies" type="number" min="1" step="1" placeholder="মোট কপি">
+<input id="bookFee" type="number" min="0" step="1" placeholder="ভাড়ার টাকা">
+<button id="addBookButton" type="button">বই যোগ করুন</button>
+<p id="bookMessage" class="message"></p>
 </div>
 </div>
 
 <div class="card">
 <h3>বইয়ের ক্যাটালগ</h3>
-<div id="books"></div>
+<div id="books">লোড হচ্ছে…</div>
 </div>
-
 <div class="card">
 <h3>আমার ভাড়ার তালিকা</h3>
-<div id="rentals"></div>
+<div id="rentals">লোড হচ্ছে…</div>
 </div>
 </section>
 </main>
 
 <script>
+"use strict";
+
 const SUPABASE_URL = "https://elxasxcrjkoahqqmyqab.supabase.co";
 const SUPABASE_KEY = "sb_publishable_rRtk5pn5AYqG_gn5ayX4Kg_6FD3kzMd";
-const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let currentUser = null;
 let profile = null;
 
-async function loginUser(){
-  const u = document.getElementById("username").value.trim();
-  const p = document.getElementById("password").value;
-  const email = u.includes("@") ? u : u.toLowerCase()+"@members.example.com";
-  const {data,error} = await db.auth.signInWithPassword({email,password:p});
-  if(error){document.getElementById("message").textContent="লগইন হয়নি: "+error.message;return;}
-  currentUser = data.user;
-  await loadApp();
+const byId = (id) => document.getElementById(id);
+const showMessage = (id, message) => { byId(id).textContent = message || ""; };
+
+function setBusy(buttonId, busy, busyText) {
+  const button = byId(buttonId);
+  if (!button.dataset.normalText) button.dataset.normalText = button.textContent;
+  button.disabled = busy;
+  button.textContent = busy ? busyText : button.dataset.normalText;
 }
 
+async function loginUser() {
+  const usernameOrEmail = byId("username").value.trim();
+  const password = byId("password").value;
+  showMessage("message", "");
 
-async function loadApp(){
-  const {data, error} = await db
+  if (!usernameOrEmail || !password) {
+    showMessage("message", "ইউজারনেম/Gmail এবং পাসওয়ার্ড দিন।");
+    return;
+  }
+
+  const email = usernameOrEmail.includes("@")
+    ? usernameOrEmail
+    : usernameOrEmail.toLowerCase() + "@members.example.com";
+
+  setBusy("loginButton", true, "লগইন হচ্ছে…");
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) {
+      showMessage("message", "লগইন হয়নি: " + error.message);
+      return;
+    }
+    currentUser = data.user;
+    await loadApp();
+  } catch (err) {
+    showMessage("message", "সমস্যা হয়েছে: " + (err?.message || String(err)));
+  } finally {
+    setBusy("loginButton", false);
+  }
+}
+
+async function loadApp() {
+  if (!currentUser) {
+    showMessage("message", "লগইন তথ্য পাওয়া যায়নি। আবার লগইন করুন।");
+    return;
+  }
+
+  const { data, error } = await db
     .from("profiles")
     .select("username, full_name, role, is_approved")
     .eq("id", currentUser.id)
     .maybeSingle();
 
-  if(error){
-    alert("প্রোফাইল পড়তে সমস্যা: " + error.message);
+  if (error) {
+    showMessage("message", "প্রোফাইল পড়তে সমস্যা: " + error.message);
     await db.auth.signOut();
+    currentUser = null;
     return;
   }
 
-  if(!data){
-    alert("এই অ্যাকাউন্টের প্রোফাইল পাওয়া যায়নি।");
+  if (!data) {
+    showMessage("message", "এই অ্যাকাউন্টের প্রোফাইল পাওয়া যায়নি।");
     await db.auth.signOut();
+    currentUser = null;
     return;
   }
-  if(data.is_approved !== true){
-    alert("অ্যাকাউন্ট এখনো অনুমোদিত নয়।");
+
+  if (data.is_approved !== true) {
+    showMessage("message", "অ্যাকাউন্ট এখনো অনুমোদিত নয়। অ্যাডমিনের অনুমোদনের জন্য অপেক্ষা করুন।");
     await db.auth.signOut();
+    currentUser = null;
     return;
   }
 
   profile = data;
+  byId("login").classList.add("hidden");
+  byId("dashboard").classList.remove("hidden");
+  byId("welcome").textContent = "স্বাগতম, " + (profile.full_name || profile.username || "সদস্য");
 
-  document.getElementById("login").classList.add("hidden");
-  document.getElementById("dashboard").classList.remove("hidden");
-
-  document.getElementById("welcome").textContent =
-    "স্বাগতম, " + (profile.full_name || profile.username || "Admin");
-
-  if(profile.role === "admin"){
-    document.getElementById("adminPanel").classList.remove("hidden");
+  if (profile.role === "admin") {
+    byId("adminPanel").classList.remove("hidden");
     await loadMembers();
+  } else {
+    byId("adminPanel").classList.add("hidden");
   }
 
   await loadBooks();
   await loadRentals();
 }
-{
-  const {data,error} = await db.from("profiles")
-    .select("username,full_name,role,is_approved")
-    .eq("id",currentUser.id).single();
 
-  if(error || !data || !data.is_approved){
-    await db.auth.signOut();
-    document.getElementById("message").textContent="অ্যাকাউন্ট এখনো অনুমোদিত নয়।";
+async function createMember() {
+  const username = byId("newUsername").value.trim().toLowerCase();
+  const password = byId("newPassword").value;
+  const full_name = byId("newName").value.trim();
+
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    showMessage("memberMessage", "ইউজারনেম ৩–৩০ অক্ষরের হতে হবে; ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও _ ব্যবহার করুন।");
+    return;
+  }
+  if (password.length < 8) {
+    showMessage("memberMessage", "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।");
     return;
   }
 
-  profile = data;
-  document.getElementById("login").classList.add("hidden");
-  document.getElementById("dashboard").classList.remove("hidden");
-  document.getElementById("welcome").textContent="স্বাগতম, "+(profile.full_name||profile.username);
-
-  if(profile.role==="admin"){
-    document.getElementById("adminPanel").classList.remove("hidden");
-    loadMembers();
-  }
-  loadBooks();
-  loadRentals();
-}
-
-async function createMember(){
-  const username=document.getElementById("newUsername").value.trim().toLowerCase();
-  const password=document.getElementById("newPassword").value;
-  const full_name=document.getElementById("newName").value.trim();
-
-  const {data,error}=await db.functions.invoke("create-member",{
-    body:{username,password,full_name}
-  });
-  document.getElementById("memberMessage").textContent =
-    error ? "সমস্যা: "+error.message : (data?.message||"সম্পন্ন");
-}
-
-async function loadMembers(){
-  const {data,error}=await db.from("profiles")
-    .select("id,username,full_name,is_approved")
-    .eq("role","member");
-
-  const box=document.getElementById("members");
-  if(error){box.textContent="সদস্য তালিকা লোড হয়নি: "+error.message;return;}
-  box.innerHTML="";
-  (data||[]).forEach(m=>{
-    const div=document.createElement("div");
-    div.className="book";
-    const name=document.createElement("b");
-    name.textContent=(m.full_name||"নাম নেই")+" ("+(m.username||"")+")";
-    const status=document.createElement("p");
-    status.textContent=m.is_approved?"অনুমোদিত":"অনুমোদনের অপেক্ষায়";
-    div.append(name,status);
-    if(!m.is_approved){
-      const btn=document.createElement("button");
-      btn.textContent="অনুমোদন করুন";
-      btn.onclick=()=>approveMember(m.id);
-      div.append(btn);
+  setBusy("createMemberButton", true, "তৈরি হচ্ছে…");
+  showMessage("memberMessage", "");
+  try {
+    const { data, error } = await db.functions.invoke("create-member", {
+      body: { username, password, full_name }
+    });
+    if (error) {
+      showMessage("memberMessage", "সদস্য তৈরি হয়নি: " + error.message);
+    } else {
+      showMessage("memberMessage", data?.message || "সদস্য তৈরি হয়েছে।");
+      byId("newName").value = "";
+      byId("newUsername").value = "";
+      byId("newPassword").value = "";
+      await loadMembers();
     }
-    box.append(div);
+  } catch (err) {
+    showMessage("memberMessage", "সমস্যা হয়েছে: " + (err?.message || String(err)));
+  } finally {
+    setBusy("createMemberButton", false);
+  }
+}
+
+async function loadMembers() {
+  const box = byId("members");
+  box.textContent = "সদস্য তালিকা লোড হচ্ছে…";
+  const { data, error } = await db
+    .from("profiles")
+    .select("id, username, full_name, is_approved")
+    .eq("role", "member")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    box.textContent = "সদস্য তালিকা লোড হয়নি: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+  if (!data || data.length === 0) {
+    box.textContent = "এখনো কোনো সদস্য নেই।";
+    return;
+  }
+
+  data.forEach((member) => {
+    const item = document.createElement("div");
+    item.className = "book";
+
+    const name = document.createElement("b");
+    name.textContent = (member.full_name || "নাম নেই") + " (" + (member.username || "") + ")";
+
+    const status = document.createElement("p");
+    status.textContent = member.is_approved ? "অনুমোদিত" : "অনুমোদনের অপেক্ষায়";
+
+    item.append(name, status);
+
+    if (!member.is_approved) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "অনুমোদন করুন";
+      button.addEventListener("click", () => approveMember(member.id, button));
+      item.append(button);
+    }
+    box.append(item);
   });
 }
 
-async function approveMember(id){
-  const {error}=await db.from("profiles")
-    .update({is_approved:true}).eq("id",id);
-  if(error) alert("অনুমোদন হয়নি: "+error.message);
-  else loadMembers();
+async function approveMember(id, button) {
+  button.disabled = true;
+  const { error } = await db
+    .from("profiles")
+    .update({ is_approved: true })
+    .eq("id", id);
+
+  if (error) {
+    alert("অনুমোদন হয়নি: " + error.message);
+    button.disabled = false;
+    return;
+  }
+  await loadMembers();
 }
 
-async function addBook(){
-  const title=document.getElementById("bookTitle").value.trim();
-  const author=document.getElementById("bookAuthor").value.trim();
-  const total=Number(document.getElementById("bookCopies").value);
-  const fee=Number(document.getElementById("bookFee").value);
+async function addBook() {
+  const title = byId("bookTitle").value.trim();
+  const author = byId("bookAuthor").value.trim();
+  const total = Number(byId("bookCopies").value);
+  const fee = Number(byId("bookFee").value);
 
-  const {error}=await db.from("books").insert({
-    title,author,total_copies:total,
-    available_copies:total,rental_fee:fee
+  if (!title || !Number.isInteger(total) || total < 1 || !Number.isFinite(fee) || fee < 0) {
+    showMessage("bookMessage", "বইয়ের নাম, কমপক্ষে ১টি কপি এবং শূন্য বা তার বেশি ভাড়ার টাকা দিন।");
+    return;
+  }
+
+  setBusy("addBookButton", true, "যোগ হচ্ছে…");
+  showMessage("bookMessage", "");
+  try {
+    const { error } = await db.from("books").insert({
+      title,
+      author,
+      total_copies: total,
+      available_copies: total,
+      rental_fee: fee
+    });
+
+    if (error) {
+      showMessage("bookMessage", "বই যোগ হয়নি: " + error.message);
+    } else {
+      showMessage("bookMessage", "বই যোগ হয়েছে।");
+      byId("bookTitle").value = "";
+      byId("bookAuthor").value = "";
+      byId("bookCopies").value = "";
+      byId("bookFee").value = "";
+      await loadBooks();
+    }
+  } catch (err) {
+    showMessage("bookMessage", "সমস্যা হয়েছে: " + (err?.message || String(err)));
+  } finally {
+    setBusy("addBookButton", false);
+  }
+}
+
+async function loadBooks() {
+  const box = byId("books");
+  box.textContent = "বই লোড হচ্ছে…";
+  const { data, error } = await db
+    .from("books")
+    .select("title, author, total_copies, available_copies, rental_fee")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    box.textContent = "বই লোড হয়নি: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+  if (!data || data.length === 0) {
+    box.textContent = "এখনো কোনো বই যোগ করা হয়নি।";
+    return;
+  }
+
+  data.forEach((book) => {
+    const item = document.createElement("div");
+    item.className = "book";
+    item.textContent =
+      book.title + " — " + (book.author || "লেখক অজানা") +
+      " | কপি: " + book.available_copies + "/" + book.total_copies +
+      " | ভাড়া: " + book.rental_fee + " টাকা";
+    box.append(item);
   });
-  document.getElementById("bookMessage").textContent =
-    error ? "বই যোগ হয়নি: "+error.message : "বই যোগ হয়েছে";
-  if(!error) loadBooks();
 }
 
-async function loadBooks(){
-  const {data,error}=await db.from("books")
-    .select("title,author,total_copies,available_copies,rental_fee")
-    .order("created_at",{ascending:false});
-  const box=document.getElementById("books");
-  if(error){box.textContent="বই লোড হয়নি: "+error.message;return;}
-  box.innerHTML="";
-  (data||[]).forEach(b=>{
-    const div=document.createElement("div");
-    div.className="book";
-    div.textContent=b.title+" — "+(b.author||"লেখক অজানা")+
-      " | কপি: "+b.available_copies+"/"+b.total_copies+
-      " | ভাড়া: "+b.rental_fee+" টাকা";
-    box.append(div);
+async function loadRentals() {
+  const box = byId("rentals");
+  box.textContent = "ভাড়ার তালিকা লোড হচ্ছে…";
+  const { data, error } = await db
+    .from("rentals")
+    .select("status, deposit_amount, due_amount, tea_bill, borrowed_at, returned_at")
+    .order("borrowed_at", { ascending: false });
+
+  if (error) {
+    box.textContent = "ভাড়ার তালিকা লোড হয়নি: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+  if (!data || data.length === 0) {
+    box.textContent = "এখনো কোনো ভাড়ার রেকর্ড নেই।";
+    return;
+  }
+
+  data.forEach((rental) => {
+    const item = document.createElement("div");
+    item.className = "book";
+    item.textContent =
+      "অবস্থা: " + (rental.status || "—") +
+      " | জামানত: " + (rental.deposit_amount ?? 0) +
+      " | বাকি: " + (rental.due_amount ?? 0) +
+      " | চায়ের বিল: " + (rental.tea_bill ?? 0);
+    box.append(item);
   });
 }
 
-async function loadRentals(){
-  const {data,error}=await db.from("rentals")
-    .select("status,deposit_amount,due_amount,tea_bill,borrowed_at,returned_at")
-    .order("borrowed_at",{ascending:false});
-  const box=document.getElementById("rentals");
-  if(error){box.textContent="ভাড়ার তালিকা লোড হয়নি: "+error.message;return;}
-  box.innerHTML="";
-  (data||[]).forEach(r=>{
-    const div=document.createElement("div");
-    div.className="book";
-    div.textContent="অবস্থা: "+r.status+
-      " | জামানত: "+r.deposit_amount+
-      " | বাকি: "+r.due_amount+
-      " | চায়ের বিল: "+r.tea_bill;
-    box.append(div);
-  });
-}
-
-async function logoutUser(){
+async function logoutUser() {
   await db.auth.signOut();
-  location.reload();
+  currentUser = null;
+  profile = null;
+  byId("dashboard").classList.add("hidden");
+  byId("adminPanel").classList.add("hidden");
+  byId("login").classList.remove("hidden");
+  byId("password").value = "";
+  showMessage("message", "লগআউট হয়েছে।");
 }
+
+byId("loginButton").addEventListener("click", loginUser);
+byId("password").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") loginUser();
+});
+byId("createMemberButton").addEventListener("click", createMember);
+byId("addBookButton").addEventListener("click", addBook);
+byId("logoutButton").addEventListener("click", logoutUser);
 </script>
 </body>
 </html>
