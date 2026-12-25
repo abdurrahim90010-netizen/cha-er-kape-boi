@@ -1,24 +1,224 @@
+
 <!DOCTYPE html>
 <html lang="bn">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cha-er Kape Boi</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <style>
-        body { font-family: sans-serif; padding: 20px; text-align: center; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>চায়ের কাপে বই</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial,sans-serif;background:#f5f1e8;margin:0;color:#29251f}
+header{background:#563c2c;color:white;padding:20px;text-align:center}
+main{max-width:650px;margin:20px auto;padding:15px}
+.card{background:white;padding:18px;margin:12px 0;border-radius:12px;box-shadow:0 2px 8px #0001}
+input,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:7px;border:1px solid #ccc;font-size:16px}
+button{background:#65452e;color:white;border:0;font-weight:bold}
+button.secondary{background:#777}
+.hidden{display:none}
+.book{border-bottom:1px solid #ddd;padding:10px 0}
+small{color:#666}
+</style>
 </head>
 <body>
-    <h1>চা এর কাপে বই</h1>
-    <p>বই এবং চায়ের আড্ডায় আপনাকে স্বাগতম।</p>
+<header>
+<h2>☕ চায়ের কাপে বই 📚</h2>
+<p>বই, পাঠক ও ভাড়ার ব্যবস্থাপনা</p>
+</header>
 
-    <script>
-        const supabaseUrl = 'https://elxasxcrjkoahqqmyqab.supabase.co'
-        const supabaseKey = 'sb_publishable_rRtk5pn5AYqG_gn5ayX4Kg_6FD3kzMd';
-        const supabase = supabase.createClient(supabaseUrl, supabaseKey);
-        
-        console.log("Supabase connected");
-    </script>
+<main>
+<section id="login" class="card">
+<h3>লগইন</h3>
+<input id="username" placeholder="ইউজারনেম অথবা Admin Gmail">
+<input id="password" type="password" placeholder="পাসওয়ার্ড">
+<button onclick="loginUser()">লগইন করুন</button>
+<p id="message"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h3 id="welcome"></h3>
+<button class="secondary" onclick="logoutUser()">লগআউট</button>
+</div>
+
+<div id="adminPanel" class="hidden">
+<div class="card">
+<h3>নতুন সদস্য তৈরি</h3>
+<input id="newName" placeholder="সদস্যের নাম">
+<input id="newUsername" placeholder="ইউজারনেম (ইংরেজি)">
+<input id="newPassword" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)">
+<button onclick="createMember()">সদস্য তৈরি করুন</button>
+<p id="memberMessage"></p>
+</div>
+
+<div class="card">
+<h3>সদস্য অনুমোদন</h3>
+<div id="members"></div>
+</div>
+
+<div class="card">
+<h3>নতুন বই যোগ করুন</h3>
+<input id="bookTitle" placeholder="বইয়ের নাম">
+<input id="bookAuthor" placeholder="লেখকের নাম">
+<input id="bookCopies" type="number" placeholder="মোট কপি">
+<input id="bookFee" type="number" placeholder="ভাড়ার টাকা">
+<button onclick="addBook()">বই যোগ করুন</button>
+<p id="bookMessage"></p>
+</div>
+</div>
+
+<div class="card">
+<h3>বইয়ের ক্যাটালগ</h3>
+<div id="books"></div>
+</div>
+
+<div class="card">
+<h3>আমার ভাড়ার তালিকা</h3>
+<div id="rentals"></div>
+</div>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://elxasxcrjkoahqqmyqab.supabase.co";
+const SUPABASE_KEY = "sb_publishable_rRtk5pn5AYqG_gn5ayX4Kg_6FD3kzMd";
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentUser = null;
+let profile = null;
+
+async function loginUser(){
+  const u = document.getElementById("username").value.trim();
+  const p = document.getElementById("password").value;
+  const email = u.includes("@") ? u : u.toLowerCase()+"@members.example.com";
+  const {data,error} = await db.auth.signInWithPassword({email,password:p});
+  if(error){document.getElementById("message").textContent="লগইন হয়নি: "+error.message;return;}
+  currentUser = data.user;
+  await loadApp();
+}
+
+async function loadApp(){
+  const {data,error} = await db.from("profiles")
+    .select("username,full_name,role,is_approved")
+    .eq("id",currentUser.id).single();
+
+  if(error || !data || !data.is_approved){
+    await db.auth.signOut();
+    document.getElementById("message").textContent="অ্যাকাউন্ট এখনো অনুমোদিত নয়।";
+    return;
+  }
+
+  profile = data;
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+  document.getElementById("welcome").textContent="স্বাগতম, "+(profile.full_name||profile.username);
+
+  if(profile.role==="admin"){
+    document.getElementById("adminPanel").classList.remove("hidden");
+    loadMembers();
+  }
+  loadBooks();
+  loadRentals();
+}
+
+async function createMember(){
+  const username=document.getElementById("newUsername").value.trim().toLowerCase();
+  const password=document.getElementById("newPassword").value;
+  const full_name=document.getElementById("newName").value.trim();
+
+  const {data,error}=await db.functions.invoke("create-member",{
+    body:{username,password,full_name}
+  });
+  document.getElementById("memberMessage").textContent =
+    error ? "সমস্যা: "+error.message : (data?.message||"সম্পন্ন");
+}
+
+async function loadMembers(){
+  const {data,error}=await db.from("profiles")
+    .select("id,username,full_name,is_approved")
+    .eq("role","member");
+
+  const box=document.getElementById("members");
+  if(error){box.textContent="সদস্য তালিকা লোড হয়নি: "+error.message;return;}
+  box.innerHTML="";
+  (data||[]).forEach(m=>{
+    const div=document.createElement("div");
+    div.className="book";
+    const name=document.createElement("b");
+    name.textContent=(m.full_name||"নাম নেই")+" ("+(m.username||"")+")";
+    const status=document.createElement("p");
+    status.textContent=m.is_approved?"অনুমোদিত":"অনুমোদনের অপেক্ষায়";
+    div.append(name,status);
+    if(!m.is_approved){
+      const btn=document.createElement("button");
+      btn.textContent="অনুমোদন করুন";
+      btn.onclick=()=>approveMember(m.id);
+      div.append(btn);
+    }
+    box.append(div);
+  });
+}
+
+async function approveMember(id){
+  const {error}=await db.from("profiles")
+    .update({is_approved:true}).eq("id",id);
+  if(error) alert("অনুমোদন হয়নি: "+error.message);
+  else loadMembers();
+}
+
+async function addBook(){
+  const title=document.getElementById("bookTitle").value.trim();
+  const author=document.getElementById("bookAuthor").value.trim();
+  const total=Number(document.getElementById("bookCopies").value);
+  const fee=Number(document.getElementById("bookFee").value);
+
+  const {error}=await db.from("books").insert({
+    title,author,total_copies:total,
+    available_copies:total,rental_fee:fee
+  });
+  document.getElementById("bookMessage").textContent =
+    error ? "বই যোগ হয়নি: "+error.message : "বই যোগ হয়েছে";
+  if(!error) loadBooks();
+}
+
+async function loadBooks(){
+  const {data,error}=await db.from("books")
+    .select("title,author,total_copies,available_copies,rental_fee")
+    .order("created_at",{ascending:false});
+  const box=document.getElementById("books");
+  if(error){box.textContent="বই লোড হয়নি: "+error.message;return;}
+  box.innerHTML="";
+  (data||[]).forEach(b=>{
+    const div=document.createElement("div");
+    div.className="book";
+    div.textContent=b.title+" — "+(b.author||"লেখক অজানা")+
+      " | কপি: "+b.available_copies+"/"+b.total_copies+
+      " | ভাড়া: "+b.rental_fee+" টাকা";
+    box.append(div);
+  });
+}
+
+async function loadRentals(){
+  const {data,error}=await db.from("rentals")
+    .select("status,deposit_amount,due_amount,tea_bill,borrowed_at,returned_at")
+    .order("borrowed_at",{ascending:false});
+  const box=document.getElementById("rentals");
+  if(error){box.textContent="ভাড়ার তালিকা লোড হয়নি: "+error.message;return;}
+  box.innerHTML="";
+  (data||[]).forEach(r=>{
+    const div=document.createElement("div");
+    div.className="book";
+    div.textContent="অবস্থা: "+r.status+
+      " | জামানত: "+r.deposit_amount+
+      " | বাকি: "+r.due_amount+
+      " | চায়ের বিল: "+r.tea_bill;
+    box.append(div);
+  });
+}
+
+async function logoutUser(){
+  await db.auth.signOut();
+  location.reload();
+}
+</script>
 </body>
 </html>
